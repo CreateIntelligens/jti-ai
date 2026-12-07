@@ -35,15 +35,15 @@ def test_public_allowlist_matches_tracked_public_files():
     """
     if not shutil.which("git") or not (ROOT / ".git").exists():
         pytest.skip("需要 git checkout 才能比對追蹤中的檔案")
-    tracked = set(
-        subprocess.run(
-            ["git", "ls-files", "frontend/public"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.split()
-    )
+    # -z：檔名含空白或非 ASCII 字元時不會被引號包起來或切開。
+    output = subprocess.run(
+        ["git", "ls-files", "-z", "--", "frontend/public"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    tracked = {name for name in output.split("\0") if name}
     assert "frontend/public/*" in DOCKERIGNORE.read_text().splitlines()
     assert _public_allowlist() == tracked
 
