@@ -9,6 +9,9 @@ services:
     stop_signal: SIGTERM
     build:
       target: dev
+    # 只綁本機：Vite dev server 不能讓區網或外部連到。
+    ports: !override
+      - "127.0.0.1:${PORT:-8008}:${PORT:-8008}"
     volumes:
       - ./frontend:/app
       - /app/node_modules
