@@ -142,6 +142,9 @@ services:
     # 只跑 up -d 也會先 build 靜態版，不會拿舊 image 起來。名稱帶專案名，
     # 同一台主機上不同專案（VITE_* 不同）的 build 才不會互相覆蓋。
     image: ${COMPOSE_PROJECT_NAME}-frontend-static
+    # 每次 up 都先 build：bundle 是 build 時產生的，不這樣做的話，更新了
+    # frontend/ 原始碼只跑 up -d 會繼續送舊版。前端 build 有快取，代價小。
+    pull_policy: build
     init: true
     stop_signal: SIGQUIT
     build:

@@ -45,9 +45,14 @@ CMD ["/start.sh"]
 
 FROM alpine:3.24 AS runner
 
-# nginx >= 1.30.7 修補 HTTP/2 CVE（見 c3ad225）
+# nginx >= 1.30.7 修補 HTTP/2 CVE（見 c3ad225）。
+# 整個容器以 nginx 使用者執行：start.sh 要寫 http.d/default.conf，nginx 要寫
+# /run/nginx（pid）、/var/lib/nginx（暫存）、/var/log/nginx，這些都歸 nginx。
+# 非 root 只能聽 1024 以上的埠，PORT 預設 8008、正式機 8913。
 RUN apk add --no-cache "nginx>=1.30.7" gettext && \
-    mkdir -p /run/nginx
+    mkdir -p /run/nginx && \
+    sed -i '/^user nginx;/d' /etc/nginx/nginx.conf && \
+    chown -R nginx:nginx /run/nginx /var/lib/nginx /var/log/nginx /etc/nginx/http.d
 
 COPY docker/frontend/nginx.conf.template /etc/nginx/nginx.conf.template
 COPY docker/frontend/root-static.conf /etc/nginx/frontend-root.conf
@@ -55,5 +60,7 @@ COPY docker/frontend/start.sh /start.sh
 RUN chmod +x /start.sh
 
 COPY --from=builder /app/dist /usr/share/nginx/html
+
+USER nginx
 
 CMD ["/start.sh"]

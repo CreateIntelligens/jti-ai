@@ -152,7 +152,7 @@ docker compose up -d
 - API docs: http://localhost:8008/docs
 - Health check: http://localhost:8008/health
 
-frontend container 只用 nginx 送 `vite build` 產出的靜態檔，image 裡沒有 Node 也沒有 Vite dev server。`VITE_*` 變數在 build 時寫進 bundle：改了 `.env` 的 `VITE_*` 要重新 `docker compose build frontend` 再 `up -d frontend`，只重啟容器不會生效。build 時可帶 `VITE_APP_VERSION=$(git rev-parse --short HEAD)`，前端的新版提示才有版本可比對（沒帶就是 `dev`）。
+frontend container 只用 nginx（以非 root 的 nginx 使用者執行）送 `vite build` 產出的靜態檔，image 裡沒有 Node 也沒有 Vite dev server。frontend 設了 `pull_policy: build`，每次 `docker compose up` 都會先 build。`VITE_*` 變數在 build 時寫進 bundle：改了 `.env` 的 `VITE_*` 要重新 `docker compose build frontend` 再 `up -d frontend`，只重啟容器不會生效。build 時可帶 `VITE_APP_VERSION=$(git rev-parse --short HEAD)`，前端的新版提示才有版本可比對（沒帶就是 `dev`）。
 
 本機要用 Vite HMR 開發時疊上 dev override（原始碼由 volume 掛入）：
 
