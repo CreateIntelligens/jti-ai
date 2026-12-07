@@ -3,8 +3,8 @@
 # Vite dev server 會讓人讀到容器內任意檔案，不要在對外的主機上用。
 services:
   frontend:
-    # 另取 image 名，dev build 才不會蓋掉正式版的 <project>-frontend:latest。
-    image: jtai-frontend-dev
+    # 另取 image 名，dev build 才不會蓋掉正式版的 image。
+    image: ${COMPOSE_PROJECT_NAME}-frontend-dev
     # tini 把 SIGTERM 轉給 Vite/Node，docker compose down 才能乾淨停止。
     stop_signal: SIGTERM
     build:

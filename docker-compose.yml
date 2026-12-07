@@ -138,6 +138,10 @@ services:
     # 正式版只用 nginx 送 vite build 的靜態檔；本機開發要 Vite HMR 請疊
     # docker-compose.dev.yml。VITE_* 在 build 時寫進 bundle，改 .env 後要
     # docker compose build frontend，重啟容器不會生效。
+    # 跟舊的 Vite dev image（<project>-frontend）分開命名：主機上留著舊 image 時，
+    # 只跑 up -d 也會先 build 靜態版，不會拿舊 image 起來。名稱帶專案名，
+    # 同一台主機上不同專案（VITE_* 不同）的 build 才不會互相覆蓋。
+    image: ${COMPOSE_PROJECT_NAME}-frontend-static
     init: true
     stop_signal: SIGQUIT
     build:
