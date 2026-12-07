@@ -1,6 +1,8 @@
 # 前端 image 的 build context 用白名單：只送 frontend 原始碼與 docker/frontend，
-# node_modules、本機 .env 等不會進 image。frontend/ 底下未追蹤的檔案（例如
-# public/ 裡被植入的頁面）仍會被打包，部署前先跑 git status --short --ignored frontend。
+# node_modules、本機 .env 等不會進 image。
+# public/ 的檔案會原樣對外提供，所以逐檔列出：2026-12 的後門頁面就是放在主機的
+# frontend/public 裡。新增公開檔案時要加在下面，tests/docker/test_frontend_dockerfile.py
+# 會比對 git ls-files 抓漏。
 *
 !frontend/
 !docker/frontend/
@@ -9,3 +11,6 @@ frontend/dist
 frontend/.pnpm-store
 frontend/.env*
 frontend/coverage
+frontend/public/*
+!frontend/public/hciot-manual.html
+!frontend/public/vite.svg

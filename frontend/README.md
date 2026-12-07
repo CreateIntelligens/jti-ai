@@ -47,6 +47,11 @@ For hot reload inside Docker, add the dev override:
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build frontend
 ```
 
+Files in `public/` are served as-is, so the production build context only
+admits the ones listed in `docker/frontend/Dockerfile.dockerignore`. When you
+add a public file, add it there too; `tests/docker/test_frontend_dockerfile.py`
+fails if the list and `git ls-files frontend/public` differ.
+
 Never use the dev override on a publicly reachable host: the Vite dev server
 can read arbitrary files in the container.
 
