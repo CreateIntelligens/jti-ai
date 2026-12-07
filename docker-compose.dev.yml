@@ -1,0 +1,18 @@
+# 本機開發：前端改跑 Vite dev server（HMR），原始碼由 volume 掛入。
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d frontend
+# Vite dev server 會讓人讀到容器內任意檔案，不要在對外的主機上用。
+services:
+  frontend:
+    # 另取 image 名，dev build 才不會蓋掉正式版的 <project>-frontend:latest。
+    image: jtai-frontend-dev
+    # tini 把 SIGTERM 轉給 Vite/Node，docker compose down 才能乾淨停止。
+    stop_signal: SIGTERM
+    build:
+      target: dev
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - VITE_PUBLIC_ALLOWED_PAGES=${VITE_PUBLIC_ALLOWED_PAGES:-jti}
+      - VITE_PUBLIC_RESTRICTED_HOSTS=${VITE_PUBLIC_RESTRICTED_HOSTS:-}
+      - VITE_HCIOT_EXTERNAL_LINK_URL=${VITE_HCIOT_EXTERNAL_LINK_URL:-}

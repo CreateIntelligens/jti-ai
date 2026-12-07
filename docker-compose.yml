@@ -135,25 +135,26 @@ services:
     restart: unless-stopped
 
   frontend:
-    # tini 作為 PID 1，正確把 SIGTERM 轉發給 Vite/Node 子進程，
-    # 讓 docker compose down 能乾淨停止（否則 Node 收不到 SIGTERM，需等 10s timeout 後被 SIGKILL）。
+    # 正式版只用 nginx 送 vite build 的靜態檔；本機開發要 Vite HMR 請疊
+    # docker-compose.dev.yml。VITE_* 在 build 時寫進 bundle，改 .env 後要
+    # docker compose build frontend，重啟容器不會生效。
     init: true
+    stop_signal: SIGQUIT
     build:
       context: .
       dockerfile: docker/frontend/Dockerfile
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
+      target: runner
+      args:
+        - VITE_PUBLIC_ALLOWED_PAGES=${VITE_PUBLIC_ALLOWED_PAGES:-jti}
+        - VITE_PUBLIC_RESTRICTED_HOSTS=${VITE_PUBLIC_RESTRICTED_HOSTS:-}
+        - VITE_HCIOT_EXTERNAL_LINK_URL=${VITE_HCIOT_EXTERNAL_LINK_URL:-}
+        - VITE_APP_VERSION=${VITE_APP_VERSION:-}
     depends_on:
       backend:
         condition: service_healthy
     ports:
       - "${PORT:-8008}:${PORT:-8008}"
     environment:
-      - VITE_API_URL=http://localhost:${PORT:-8008}
-      - VITE_PUBLIC_ALLOWED_PAGES=${VITE_PUBLIC_ALLOWED_PAGES:-jti}
-      - VITE_PUBLIC_RESTRICTED_HOSTS=${VITE_PUBLIC_RESTRICTED_HOSTS:-}
-      - VITE_HCIOT_EXTERNAL_LINK_URL=${VITE_HCIOT_EXTERNAL_LINK_URL:-}
       - PORT=${PORT:-8008}
       - TZ=Asia/Taipei
     restart: unless-stopped

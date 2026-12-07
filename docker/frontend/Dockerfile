@@ -1,18 +1,59 @@
-FROM node:24-alpine
+# 正式環境只送 vite build 的靜態檔（runner），不跑 Vite dev server：
+# 2026-12 入侵事件中，對外的 Vite dev server（/@id、/@fs）被拿來讀檔與植入後門。
+# runner 必須是最後一個 stage，沒指定 target 時 build 出來的才會是正式版。
+
+FROM node:24-alpine AS builder
 
 WORKDIR /app
+RUN corepack enable
 
-# 安裝 nginx 和 envsubst (gettext)，並透過 corepack 啟用 pnpm
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+
+COPY frontend/ ./
+
+# VITE_* 在 build 時寫進 bundle，改值要重新 build，重啟容器不會生效。
+ARG VITE_PUBLIC_ALLOWED_PAGES=jti
+ARG VITE_PUBLIC_RESTRICTED_HOSTS=
+ARG VITE_HCIOT_EXTERNAL_LINK_URL=
+ARG VITE_APP_VERSION=
+ENV VITE_PUBLIC_ALLOWED_PAGES=$VITE_PUBLIC_ALLOWED_PAGES \
+    VITE_PUBLIC_RESTRICTED_HOSTS=$VITE_PUBLIC_RESTRICTED_HOSTS \
+    VITE_HCIOT_EXTERNAL_LINK_URL=$VITE_HCIOT_EXTERNAL_LINK_URL \
+    VITE_APP_VERSION=$VITE_APP_VERSION
+
+RUN pnpm build
+
+
+# 本機開發用（docker-compose.dev.yml 指定 target: dev）：nginx + Vite dev server，
+# 原始碼由 volume 掛入。不要部署到對外的主機。
+FROM node:24-alpine AS dev
+
+WORKDIR /app
 RUN apk add --no-cache "nginx>=1.30.7" gettext && \
     corepack enable && \
-    mkdir -p /var/lib/nginx/tmp/client_body /run/nginx /app/node_modules /app/dist && \
+    mkdir -p /var/lib/nginx/tmp/client_body /run/nginx /app/node_modules && \
     chown -R node:node /app
 
-# 複製 nginx 配置模板與啟動腳本
 COPY docker/frontend/nginx.conf.template /etc/nginx/nginx.conf.template
+COPY docker/frontend/root-dev.conf /etc/nginx/frontend-root.conf
+COPY docker/frontend/start-dev.sh /start.sh
+RUN chmod +x /start.sh
+
+CMD ["/start.sh"]
+
+
+FROM alpine:3.24 AS runner
+
+# nginx >= 1.30.7 修補 HTTP/2 CVE（見 c3ad225）
+RUN apk add --no-cache "nginx>=1.30.7" gettext && \
+    mkdir -p /run/nginx
+
+COPY docker/frontend/nginx.conf.template /etc/nginx/nginx.conf.template
+COPY docker/frontend/root-static.conf /etc/nginx/frontend-root.conf
 COPY docker/frontend/start.sh /start.sh
 RUN chmod +x /start.sh
 
-# 注意：EXPOSE 只是文檔用途，實際端口由 docker-compose.yml 的 ports 控制
+COPY --from=builder /app/dist /usr/share/nginx/html
 
 CMD ["/start.sh"]

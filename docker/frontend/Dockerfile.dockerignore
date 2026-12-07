@@ -1,0 +1,11 @@
+# 前端 image 的 build context 用白名單：只送 frontend 原始碼與 docker/frontend，
+# node_modules、本機 .env 等不會進 image。frontend/ 底下未追蹤的檔案（例如
+# public/ 裡被植入的頁面）仍會被打包，部署前先跑 git status --short --ignored frontend。
+*
+!frontend/
+!docker/frontend/
+frontend/node_modules
+frontend/dist
+frontend/.pnpm-store
+frontend/.env*
+frontend/coverage

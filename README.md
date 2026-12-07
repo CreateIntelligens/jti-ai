@@ -30,7 +30,7 @@ Browser
 Frontend container
   - nginx listens on ${PORT}
   - proxies /api, /v1, /docs, /health to backend
-  - proxies page routes to Vite dev server
+  - serves the built frontend (vite build) as static files
   |
   v
 FastAPI backend
@@ -151,6 +151,16 @@ docker compose up -d
 - HCIoT: http://localhost:8008/hciot
 - API docs: http://localhost:8008/docs
 - Health check: http://localhost:8008/health
+
+frontend container 只用 nginx 送 `vite build` 產出的靜態檔，image 裡沒有 Node 也沒有 Vite dev server。`VITE_*` 變數在 build 時寫進 bundle：改了 `.env` 的 `VITE_*` 要重新 `docker compose build frontend` 再 `up -d frontend`，只重啟容器不會生效。build 時可帶 `VITE_APP_VERSION=$(git rev-parse --short HEAD)`，前端的新版提示才有版本可比對（沒帶就是 `dev`）。
+
+本機要用 Vite HMR 開發時疊上 dev override（原始碼由 volume 掛入）：
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build frontend
+```
+
+Vite dev server 能讀到容器內任意檔案，不要在對外的主機上使用 dev override。
 
 ## 相關文件
 

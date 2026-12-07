@@ -29,19 +29,26 @@ pnpm exec tsc --noEmit
 
 ## Environment
 
-The Docker compose file sets these for the frontend container:
+The production frontend container builds this app with `vite build` and serves
+`dist/` from nginx; there is no Vite dev server in it. `VITE_*` values are
+compiled into the bundle, so Docker Compose passes them as build args from the
+root `.env`, and changing one needs `docker compose build frontend`:
 
 ```env
-VITE_API_URL=http://localhost:${PORT:-8008}
 VITE_PUBLIC_ALLOWED_PAGES=jti
 VITE_PUBLIC_RESTRICTED_HOSTS=
+VITE_HCIOT_EXTERNAL_LINK_URL=
+VITE_APP_VERSION=        # optional; shown as the app version, defaults to "dev" in Docker builds
 ```
 
-For local development outside Docker, create a local env file if you need to point at a different backend:
+For hot reload inside Docker, add the dev override:
 
-```env
-VITE_API_URL=http://localhost:8008
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build frontend
 ```
+
+Never use the dev override on a publicly reachable host: the Vite dev server
+can read arbitrary files in the container.
 
 ## Structure
 
