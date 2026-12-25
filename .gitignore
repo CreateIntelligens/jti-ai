@@ -1,4 +1,4 @@
-.env.bak
+.env.bak*
 .pnpm-store/
 
 # IDE & Editor
