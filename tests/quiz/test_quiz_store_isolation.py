@@ -1,45 +1,35 @@
+"""題庫與測驗結果依 store 隔離，需要真的 MongoDB。
+
+設定 JTI_INDEX_TEST_MONGO_URI 指向可丟棄的資料庫才會執行。刻意不讀 MONGODB_URI：
+那是正式服務用的變數，測試會寫入與刪除資料。
+"""
+
+import os
 import unittest
-from app.services.jti.quiz_bank_store import get_quiz_bank_store
-from app.services.jti.quiz_results_store import get_quiz_results_store
+import uuid
+from unittest.mock import patch
+
+from pymongo import MongoClient
+
+from app.services.jti import quiz_bank_store, quiz_results_store
+
+TEST_MONGO_URI = os.getenv("JTI_INDEX_TEST_MONGO_URI")
 
 
+@unittest.skipUnless(TEST_MONGO_URI, "JTI_INDEX_TEST_MONGO_URI is not set")
 class TestQuizStoreIsolation(unittest.TestCase):
     def setUp(self):
-        import sys
-        import importlib
-        from unittest.mock import MagicMock
+        client = MongoClient(TEST_MONGO_URI, serverSelectionTimeoutMS=5000)
+        self.addCleanup(client.close)
+        db_name = "test_quiz_isolation_" + uuid.uuid4().hex
+        self.addCleanup(client.drop_database, db_name)
 
-        if "app.services.mongo_client" in sys.modules:
-            # Check if get_mongo_db is mocked
-            mc = sys.modules["app.services.mongo_client"]
-            if hasattr(mc, "get_mongo_db") and isinstance(mc.get_mongo_db, MagicMock):
-                for mod in [
-                    "app.services.mongo_client",
-                    "app.services.jti.quiz_bank_store",
-                    "app.services.jti.quiz_results_store"
-                ]:
-                    if mod in sys.modules:
-                        del sys.modules[mod]
-                importlib.import_module("app.services.mongo_client")
-
-        from app.services.jti.quiz_bank_store import get_quiz_bank_store
-        from app.services.jti.quiz_results_store import get_quiz_results_store
-
-        self.bank_store = get_quiz_bank_store()
-        self.results_store = get_quiz_results_store()
-
-        # Clean up test data
-        self.bank_store.metadata.delete_many({"store_name": {"$in": ["test_store_1", "test_store_2"]}})
-        self.bank_store.questions.delete_many({"store_name": {"$in": ["test_store_1", "test_store_2"]}})
-        self.results_store.metadata.delete_many({"store_name": {"$in": ["test_store_1", "test_store_2"]}})
-        self.results_store.collection.delete_many({"store_name": {"$in": ["test_store_1", "test_store_2"]}})
-
-    def tearDown(self):
-        # Clean up test data
-        self.bank_store.metadata.delete_many({"store_name": {"$in": ["test_store_1", "test_store_2"]}})
-        self.bank_store.questions.delete_many({"store_name": {"$in": ["test_store_1", "test_store_2"]}})
-        self.results_store.metadata.delete_many({"store_name": {"$in": ["test_store_1", "test_store_2"]}})
-        self.results_store.collection.delete_many({"store_name": {"$in": ["test_store_1", "test_store_2"]}})
+        with (
+            patch.object(quiz_bank_store, "get_mongo_db", lambda _: client[db_name]),
+            patch.object(quiz_results_store, "get_mongo_db", lambda _: client[db_name]),
+        ):
+            self.bank_store = quiz_bank_store.QuizBankStore()
+            self.results_store = quiz_results_store.QuizResultsStore()
 
     def test_bank_store_isolation(self):
         # Create bank in store 1

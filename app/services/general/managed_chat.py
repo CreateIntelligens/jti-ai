@@ -103,6 +103,7 @@ class ManagedChatService:
                     session = session_manager.rebuild_session_from_logs(
                         request.session_id,
                         logs,
+                        store_name=self.config.quiz.store_name,
                     )
                     if not session:
                         raise HTTPException(

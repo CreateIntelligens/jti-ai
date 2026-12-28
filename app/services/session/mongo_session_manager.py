@@ -150,6 +150,7 @@ def _reconcile_selected_questions(
     snapshot: Dict[str, Any],
     existing_selected_questions: Optional[List[Dict[str, Any]]],
     language: str,
+    store_name: str,
 ) -> List[Dict[str, Any]]:
     """Use the most complete selected_questions source and fill missing tail items."""
     reconciled = _longest_list(
@@ -159,9 +160,11 @@ def _reconcile_selected_questions(
     )
 
     if reconciled:
-        total_questions = get_total_questions(language)
+        total_questions = get_total_questions(language, store_name=store_name)
         if len(reconciled) < total_questions:
-            reconciled = complete_selected_questions(reconciled, language=language)
+            reconciled = complete_selected_questions(
+                reconciled, language=language, store_name=store_name
+            )
 
     return reconciled
 
@@ -346,8 +349,13 @@ class MongoSessionManager(SessionStateMixin):
             logger.error(f"Failed to delete session from MongoDB: {e}")
             return False
 
-    def rebuild_session_from_logs(self, session_id: str, logs: List[Dict]) -> Optional[Session]:
-        """從 conversation logs 重建過期的 JTI session."""
+    def rebuild_session_from_logs(
+        self, session_id: str, logs: List[Dict], *, store_name: str
+    ) -> Optional[Session]:
+        """從 conversation logs 重建過期的 session.
+
+        store_name 決定缺題時用哪個題庫補，刻意不給預設值，漏傳才不會補到別店的題目。
+        """
         if not logs:
             return None
 
@@ -369,6 +377,7 @@ class MongoSessionManager(SessionStateMixin):
                 snapshot=state["snapshot"],
                 existing_selected_questions=existing_selected_questions,
                 language=language,
+                store_name=store_name,
             )
             step = state["step"]
             answers = state["answers"]

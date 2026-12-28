@@ -1,4 +1,5 @@
 import asyncio
+from datetime import date, datetime
 
 from tests.support.app_test_support import install_app_import_mocks
 
@@ -86,14 +87,18 @@ def test_jti_history_list_uses_requested_page_and_summary_payload(monkeypatch):
 def test_hciot_history_list_clamps_pagination_and_uses_summaries(monkeypatch):
     logger = SummaryLogger(total_sessions=45)
     monkeypatch.setattr(hciot_chat, "_get_conversation_logger", lambda: logger)
+    # 沒給日期時預設查半年內；固定起始日，結果才不會隨執行日期改變
+    start_dates = {6: date(2026, 1, 15)}
+    monkeypatch.setattr(hciot_chat, "_get_months_ago", lambda months: start_dates[months])
 
     payload = asyncio.run(hciot_chat.get_conversations(page=0, page_size=500))
 
+    expected_query = {"mode": "hciot", "timestamp": {"$gte": datetime(2026, 1, 15)}}
     assert logger.paginated_calls == [
-        {"query": {"mode": "hciot"}, "page": 1, "page_size": 100},
+        {"query": expected_query, "page": 1, "page_size": 100},
     ]
     assert logger.summary_calls == [
-        {"session_ids": ["session-a", "session-b"], "query": {"mode": "hciot"}},
+        {"session_ids": ["session-a", "session-b"], "query": expected_query},
     ]
     assert logger.full_logs_calls == []
     assert payload["page"] == 1
