@@ -21,10 +21,9 @@ def mongo_client(monkeypatch):
     name = "app.services.mongo_client"
     # 先記下原值，monkeypatch 才會在測試後把模組與 package 屬性都還原
     monkeypatch.setattr(app.services, "mongo_client", None, raising=False)
-    monkeypatch.delitem(sys.modules, name, raising=False)
-    module = importlib.import_module(name)
-    monkeypatch.setitem(sys.modules, name, module)
-    return module
+    monkeypatch.setitem(sys.modules, name, None)
+    del sys.modules[name]
+    return importlib.import_module(name)
 
 
 def _collection(name, indexes=None, drop_error=None):
