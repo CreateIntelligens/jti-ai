@@ -11,11 +11,18 @@ import logging
 import os
 from typing import Optional
 from pymongo import MongoClient
-from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError
+from pymongo.errors import (
+    ConnectionFailure,
+    OperationFailure,
+    ServerSelectionTimeoutError,
+)
 
 from app.services.db_names import JTI_DB_NAME
 
 logger = logging.getLogger(__name__)
+
+# MongoDB server error code: IndexNotFound
+_INDEX_NOT_FOUND = 27
 
 
 # 啟動時解析一次的有效連線字串，全程序共用，確保所有 client 連同一個目標
@@ -151,6 +158,17 @@ def _ensure_index(collection, keys: list[tuple[str, int]], *, unique: bool = Fal
     collection.create_index(keys, unique=unique)
 
 
+def _drop_legacy_index(collection, name: str) -> None:
+    """刪除舊索引；失敗不擋啟動，但要留紀錄，否則殘留的唯一索引會讓寫入互撞卻查不到原因。"""
+    try:
+        collection.drop_index(name)
+    except Exception as e:
+        # 多個 worker 同時啟動時，索引可能已被別的 worker 刪掉，目的已達成。
+        if isinstance(e, OperationFailure) and e.code == _INDEX_NOT_FOUND:
+            return
+        logger.warning("Failed to drop legacy index '%s' on '%s': %s", name, collection.name, e)
+
+
 def _drop_legacy_uniques_without_store_name(collection) -> None:
     """題庫與測驗是多店共用，唯一鍵少了 store_name 會讓不同店的同編號互撞。
 
@@ -159,10 +177,7 @@ def _drop_legacy_uniques_without_store_name(collection) -> None:
     for name, info in collection.index_information().items():
         fields = [field for field, _ in info.get("key", [])]
         if name != "_id_" and info.get("unique") and "store_name" not in fields:
-            try:
-                collection.drop_index(name)
-            except Exception:
-                pass
+            _drop_legacy_index(collection, name)
 
 
 class MongoDBClient:
@@ -256,10 +271,7 @@ class MongoDBClient:
                 if idx_name == "_id_":
                     continue
                 if meta.get("key") == legacy_index_keys:
-                    try:
-                        knowledge_files.drop_index(idx_name)
-                    except Exception:
-                        pass
+                    _drop_legacy_index(knowledge_files, idx_name)
 
             knowledge_files.create_index(
                 [("namespace", 1), ("language", 1), ("filename", 1)],
