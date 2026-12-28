@@ -1,6 +1,12 @@
 import pytest
 
-from app.services.hciot.main_agent import MainAgent
+from app.models_config import CHAT_MODEL
+from app.services.hciot.main_agent import (
+    MainAgent,
+    _extract_image_id,
+    _localize_citations,
+    invalidate_hciot_file_map,
+)
 
 
 @pytest.fixture
@@ -31,7 +37,12 @@ def test_localize_citations_uses_display_name(monkeypatch):
         {"title": "Unmapped", "uri": ""},
     ]
 
-    localized = MainAgent._localize_citations("zh", citations)
+    # 檔名對照有 60 秒快取，前後都清掉，避免跟其他測試互相影響
+    invalidate_hciot_file_map()
+    try:
+        localized = _localize_citations("zh", citations)
+    finally:
+        invalidate_hciot_file_map()
 
     assert localized == [
         {"title": "PRP.csv", "uri": ""},
@@ -40,18 +51,18 @@ def test_localize_citations_uses_display_name(monkeypatch):
     ]
 
 
-def test_hciot_agent_uses_flash_lite_for_chat():
+def test_hciot_agent_uses_configured_chat_model():
     agent = MainAgent()
-    assert agent.model_name == "gemini-3.1-flash-lite"
+    assert agent.model_name == CHAT_MODEL
 
 
 def test_extract_image_id_returns_top_citation_id():
     citations = [{"image_id": "123"}, {"image_id": "456"}]
-    assert MainAgent._extract_image_id(citations) == "123"
+    assert _extract_image_id(citations) == "123"
 
 def test_extract_image_id_returns_none_if_missing():
     citations = [{"text": "no image"}]
-    assert MainAgent._extract_image_id(citations) is None
+    assert _extract_image_id(citations) is None
 
 
 async def _fake_concurrent_result(user_message, language, session_id=None):
@@ -90,7 +101,7 @@ async def test_hciot_chat_injects_session_state_into_prompt(monkeypatch):
     )()
 
     monkeypatch.setattr("app.services.gemini_service.client", object())
-    monkeypatch.setattr("app.services.hciot.main_agent._get_session_manager", lambda: fake_session_manager)
+    monkeypatch.setattr("app.deps.get_hciot_session_manager", lambda: fake_session_manager)
     
     # Mock the new RAG loop
     mock_response = type("Response", (), {

@@ -26,7 +26,10 @@ from app.schemas.chat import (
     ExportConversationsResponse,
 )
 from app.services.hciot.main_agent import main_agent
-from app.services.hciot.runtime_settings import get_available_tts_characters
+from app.services.hciot.runtime_settings import (
+    HCIOT_STORE_NAME,
+    get_available_tts_characters,
+)
 from app.utils import (
     build_date_query,
     build_history_summary_response,
@@ -175,6 +178,7 @@ async def chat(request: ChatRequest):
                     session_manager.rebuild_session_from_logs,
                     request.session_id,
                     logs,
+                    store_name=HCIOT_STORE_NAME,
                 )
                 if not session:
                     raise HTTPException(

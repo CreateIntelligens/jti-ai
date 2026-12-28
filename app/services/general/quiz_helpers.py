@@ -101,7 +101,9 @@ def _get_or_rebuild_session(session_id: str, config: QuizFlowConfig) -> Any | No
     if not filtered_logs:
         return None
 
-    session = session_manager.rebuild_session_from_logs(session_id, filtered_logs)
+    session = session_manager.rebuild_session_from_logs(
+        session_id, filtered_logs, store_name=config.store_name
+    )
     if session and config.agent:
         logger.info(
             "Rebuilt expired %s session from %d logs: %s...",

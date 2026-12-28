@@ -15,6 +15,7 @@ from unittest.mock import patch, MagicMock
 mock_db = MagicMock()
 
 from app.models.session import SessionStep
+from app.services.quiz.config import ESG_STORE_NAME, JTI_STORE_NAME
 from app.services.session.mongo_session_manager import MongoSessionManager
 
 
@@ -56,6 +57,19 @@ def _make_log(
     }
 
 
+# 固定題庫：data/ 的正式題庫會改題數，不該影響這裡的測試
+QUIZ_BANKS = {
+    JTI_STORE_NAME: {
+        "selection_rules": {"total": 4},
+        "questions": [_make_question(f"q{n}", f"JTI question {n}") for n in range(1, 7)],
+    },
+    ESG_STORE_NAME: {
+        "selection_rules": {"total": 2},
+        "questions": [_make_question(f"esg{n}", f"ESG question {n}") for n in range(1, 4)],
+    },
+}
+
+
 class TestRebuildSessionFromLogs(unittest.TestCase):
     """Tests for MongoSessionManager.rebuild_session_from_logs()"""
 
@@ -66,13 +80,19 @@ class TestRebuildSessionFromLogs(unittest.TestCase):
         )
         patcher.start()
         self.addCleanup(patcher.stop)
+        bank_patcher = patch(
+            "app.tools.jti.quiz.load_quiz_bank",
+            side_effect=lambda language="zh", store_name=JTI_STORE_NAME: QUIZ_BANKS[store_name],
+        )
+        bank_patcher.start()
+        self.addCleanup(bank_patcher.stop)
         self.mock_sessions = MagicMock()
         mock_db.__getitem__.return_value = self.mock_sessions
         self.manager = MongoSessionManager(db_name="jti_app")
 
     def test_empty_logs_returns_none(self):
         """Empty logs should return None"""
-        result = self.manager.rebuild_session_from_logs("test-sid", [])
+        result = self.manager.rebuild_session_from_logs("test-sid", [], store_name=JTI_STORE_NAME)
         self.assertIsNone(result)
 
     def test_rebuild_quiz_state(self):
@@ -125,7 +145,7 @@ class TestRebuildSessionFromLogs(unittest.TestCase):
                       snapshot_step="QUIZ", answers_count=2, current_question_id="q3"),
         ]
 
-        session = self.manager.rebuild_session_from_logs(sid, logs)
+        session = self.manager.rebuild_session_from_logs(sid, logs, store_name=JTI_STORE_NAME)
 
         self.assertIsNotNone(session)
         self.assertEqual(session.session_id, sid)
@@ -137,6 +157,23 @@ class TestRebuildSessionFromLogs(unittest.TestCase):
         self.assertEqual(session.current_question["id"], "q3")   # next question
         self.assertEqual(len(session.chat_history), 6)            # 3 turns x 2
         self.mock_sessions.update_one.assert_called_once()
+
+    def test_rebuild_fills_missing_questions_from_own_store(self):
+        """補題要用該店自己的題庫，不能混進 JTI 的題目"""
+        sid = "test-esg"
+        logs = [
+            _make_log(sid, 1, "開始測驗", "第1題...",
+                      tool_calls=[{
+                          "tool": "start_quiz",
+                          "args": {},
+                          "result": {"success": True, "current_question": _make_question("esg1")},
+                      }],
+                      snapshot_step="QUIZ", current_question_id="esg1"),
+        ]
+
+        session = self.manager.rebuild_session_from_logs(sid, logs, store_name=ESG_STORE_NAME)
+
+        self.assertEqual([q["id"] for q in session.selected_questions], ["esg1", "esg2"])
 
     def test_rebuild_done_state(self):
         """Rebuild completed quiz session with quiz result"""
@@ -170,7 +207,7 @@ class TestRebuildSessionFromLogs(unittest.TestCase):
                       snapshot_step="DONE", answers_count=1, quiz_result_id="analyst"),
         ]
 
-        session = self.manager.rebuild_session_from_logs(sid, logs)
+        session = self.manager.rebuild_session_from_logs(sid, logs, store_name=JTI_STORE_NAME)
 
         self.assertIsNotNone(session)
         self.assertEqual(session.step, SessionStep.DONE)
@@ -211,7 +248,7 @@ class TestRebuildSessionFromLogs(unittest.TestCase):
                       snapshot_step="WELCOME", answers_count=1),
         ]
 
-        session = self.manager.rebuild_session_from_logs(sid, logs)
+        session = self.manager.rebuild_session_from_logs(sid, logs, store_name=JTI_STORE_NAME)
 
         self.assertIsNotNone(session)
         self.assertEqual(session.step, SessionStep.WELCOME)
@@ -228,7 +265,7 @@ class TestRebuildSessionFromLogs(unittest.TestCase):
                       snapshot_step="QUIZ"),
         ]
 
-        session = self.manager.rebuild_session_from_logs(sid, logs)
+        session = self.manager.rebuild_session_from_logs(sid, logs, store_name=JTI_STORE_NAME)
 
         self.assertIsNotNone(session)
         # Should degrade to WELCOME because no selected_questions
@@ -243,7 +280,7 @@ class TestRebuildSessionFromLogs(unittest.TestCase):
             _make_log(sid, 2, "你好", "有什麼需要幫助的嗎？"),
         ]
 
-        session = self.manager.rebuild_session_from_logs(sid, logs)
+        session = self.manager.rebuild_session_from_logs(sid, logs, store_name=JTI_STORE_NAME)
 
         self.assertEqual(len(session.chat_history), 4)
         self.assertEqual(session.chat_history[0], {"role": "user", "content": "hello"})

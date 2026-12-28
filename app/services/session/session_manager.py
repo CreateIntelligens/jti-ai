@@ -52,7 +52,9 @@ class SessionManager(SessionStateMixin):
         logger.info(f"Deleted session: {session_id}")
         return True
 
-    def rebuild_session_from_logs(self, session_id: str, logs: List[Dict]) -> Optional[Session]:
+    def rebuild_session_from_logs(
+        self, session_id: str, logs: List[Dict], *, store_name: str
+    ) -> Optional[Session]:
         """In-memory fallback — no persistent logs, always returns None."""
         return None
 
